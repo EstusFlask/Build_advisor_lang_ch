@@ -728,6 +728,7 @@ public static class AdviceOverlay
                 // NMapPoint scales on hover; labels keep their size relative to the point.
                 Position = new Vector2(point.Size.X / 2f - size.X / 2f, point.Size.Y + 2f)
             };
+            if (AdvisorTheme.Body is { } bodyFont) badge.AddThemeFontOverride("font", bodyFont);
             badge.AddThemeFontSizeOverride("font_size", 13);
             badge.AddThemeColorOverride("font_color", color);
             var box = BadgeBox(best ? new Color("f2c94c") : new Color(color, .7f));
@@ -778,6 +779,7 @@ public static class AdviceOverlay
             };
             var details = L(tooltip);
             AttachedBadges.EnablePopup(badge, () => details, popup => StylePopup(popup, color));
+            if (AdvisorTheme.Body is { } bodyFont) badge.AddThemeFontOverride("font", bodyFont);
             badge.AddThemeFontSizeOverride("font_size", fontSize);
             badge.AddThemeColorOverride("font_color", color);
             var box = BadgeBox(best ? new Color("f2c94c") : new Color(color, .7f));
@@ -1408,10 +1410,19 @@ public static class AdviceOverlay
         });
     }
 
-    private static bool MatchesType(CardDefinition card, long filter) => filter switch { 1 => card.Type.Contains("attack", StringComparison.OrdinalIgnoreCase), 2 => card.Type.Contains("skill", StringComparison.OrdinalIgnoreCase), 3 => card.Type.Contains("power", StringComparison.OrdinalIgnoreCase), _ => true };
+    private static bool MatchesType(CardDefinition card, long filter) => filter switch
+    {
+        1 => card.Type.Contains("attack", StringComparison.OrdinalIgnoreCase) || card.Type.Contains("атак", StringComparison.OrdinalIgnoreCase) || card.Type.Contains("攻击", StringComparison.Ordinal),
+        2 => card.Type.Contains("skill", StringComparison.OrdinalIgnoreCase) || card.Type.Contains("навык", StringComparison.OrdinalIgnoreCase) || card.Type.Contains("技能", StringComparison.Ordinal),
+        3 => card.Type.Contains("power", StringComparison.OrdinalIgnoreCase) || card.Type.Contains("талант", StringComparison.OrdinalIgnoreCase) || card.Type.Contains("能力", StringComparison.Ordinal),
+        _ => true
+    };
     private static bool MatchesRarity(CardDefinition card, long filter) => filter switch { 1 => CardTaxonomy.RarityName(card.Rarity) == "Обычная", 2 => CardTaxonomy.RarityName(card.Rarity) == "Необычная", 3 => CardTaxonomy.RarityName(card.Rarity) == "Редкая", _ => true };
     private static bool MatchesTier(decimal score, long filter) => filter == 0 || Tier(score) == new[] { "", "S", "A", "B", "C", "D" }[Math.Clamp((int)filter, 0, 5)];
-    private static string TypeName(string type) => type.Contains("attack", StringComparison.OrdinalIgnoreCase) ? "Атака" : type.Contains("power", StringComparison.OrdinalIgnoreCase) ? "Талант" : "Навык";
+    private static string TypeName(string type) =>
+        type.Contains("attack", StringComparison.OrdinalIgnoreCase) || type.Contains("атак", StringComparison.OrdinalIgnoreCase) || type.Contains("攻击", StringComparison.Ordinal) ? "Атака"
+        : type.Contains("power", StringComparison.OrdinalIgnoreCase) || type.Contains("талант", StringComparison.OrdinalIgnoreCase) || type.Contains("能力", StringComparison.Ordinal) ? "Талант"
+        : "Навык";
     private static string RarityName(string rarity) => CardTaxonomy.RarityName(rarity);
     private static string Tier(decimal score) => AdviceSummaries.Tier(score);
     private static Color TierColor(string tier) => tier switch { "S" => new Color("b43cff"), "A" => new Color("dd3344"), "B" => new Color("e49b28"), "C" => new Color("3187d8"), _ => new Color("59616c") };
@@ -1425,7 +1436,26 @@ public static class AdviceOverlay
     }
     private static T? Find<T>(Node root, string name) where T : Node => root.FindChild(name, true, false) as T;
     private static string L(string text) => ModLocalization.Text(text);
-    // Wrapped height at font 17 in the narrow panel: ~60 characters per line, 25 px per line.
-    private static float HeightFor(string text) =>
-        Math.Max(200, 40 + text.Split('\n').Sum(line => Math.Max(1, (int)Math.Ceiling(line.Length / 60d))) * 25);
+
+    internal static bool IsWideDisplayChar(char ch) =>
+        ch is (>= '\u2E80' and <= '\u9FFF')
+           or (>= '\uAC00' and <= '\uD7AF')
+           or (>= '\uF900' and <= '\uFAFF')
+           or (>= '\uFE30' and <= '\uFE4F')
+           or (>= '\uFF00' and <= '\uFFEF');
+
+    internal static double DisplayWidth(string line)
+    {
+        var width = 0d;
+        foreach (var ch in line) width += IsWideDisplayChar(ch) ? 2d : 1d;
+        return width;
+    }
+
+    // Wrapped height at font 17 in the narrow panel: ~60 narrow (Latin/Cyrillic) units per line,
+    // 25 px per line. CJK and full-width characters take ~2 narrow columns each.
+    internal static float HeightFor(string? text)
+    {
+        var safe = text ?? "";
+        return Math.Max(200, 40 + safe.Split('\n').Sum(line => Math.Max(1, (int)Math.Ceiling(DisplayWidth(line) / 60d))) * 25);
+    }
 }

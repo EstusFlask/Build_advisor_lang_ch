@@ -93,8 +93,14 @@ internal static class ModLocalization
         }
     }
 
-    // Chinese catalogue/matching support is added in PR 3; keep requesting English metrics until then.
-    public static string ApiLanguage => Current == AdvisorLanguage.Russian ? "rus" : "eng";
+    // Spire Codex serves full Simplified Chinese catalogues, archetypes, pick-coach and
+    // campfire metrics under lang=zhs, isolated on disk via *-{ApiLanguage}-v1.json.
+    public static string ApiLanguage => Current switch
+    {
+        AdvisorLanguage.Russian => "rus",
+        AdvisorLanguage.Chinese => "zhs",
+        _ => "eng"
+    };
     public static event Action? Changed;
 
     // Longer phrases are replaced first so a short word cannot damage a complete translation.
